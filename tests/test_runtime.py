@@ -1,0 +1,135 @@
+import json
+
+from self_verifying_agent_runtime.planner import ReferencePlanner
+from self_verifying_agent_runtime.runtime import AgentRuntime
+from self_verifying_agent_runtime.tools import default_registry
+from self_verifying_agent_runtime.types import Budget, FailureCategory, Plan, Step, Task
+from self_verifying_agent_runtime.verifier import default_verifier
+
+INVOICE_TASK = Task(
+    id="demo-invoice",
+    kind="invoice_total",
+    description="Invoice total with a 15% discount and 10% tax.",
+    inputs={
+        "items": [
+            {"price": 120.0, "quantity": 2},
+            {"price": 30.0, "quantity": 4},
+        ],
+        "discount_rate": 0.15,
+        "tax_rate": 0.1,
+    },
+)
+
+
+def _runtime(verifier=True, budget=None, planner=None):
+    return AgentRuntime(
+        planner=planner or ReferencePlanner(),
+        registry=default_registry(),
+        verifier=default_verifier() if verifier else None,
+        budget=budget,
+    )
+
+
+def test_repair_path_recovers_from_failed_verification():
+    result = _runtime().run(INVOICE_TASK)
+    assert result.success
+    assert result.output["value"] == 336.6
+    assert result.attempts == 2
+    assert [f.category for f in result.failures] == [
+        FailureCategory.VERIFICATION_FAILED
+    ]
+
+
+def test_without_verifier_wrong_answer_is_accepted():
+    result = _runtime(verifier=False).run(INVOICE_TASK)
+    assert result.success  # the runtime cannot tell the answer is wrong
+    assert result.output["value"] == 396.0  # discount never applied
+    assert result.attempts == 1
+
+
+def test_trace_is_structured_and_json_serializable():
+    result = _runtime().run(INVOICE_TASK)
+    kinds = [event.kind for event in result.trace]
+    assert kinds[0] == "plan_created"
+    assert "verification_failed" in kinds
+    assert "replan" in kinds
+    assert kinds[-1] == "run_finished"
+    payload = json.loads(json.dumps(result.to_dict()))
+    assert payload["success"] is True
+    assert payload["failures"][0]["category"] == "verification_failed"
+
+
+def test_step_budget_stops_the_loop():
+    result = _runtime(budget=Budget(max_steps=2)).run(INVOICE_TASK)
+    assert not result.success
+    assert result.steps_executed <= 2
+    categories = [f.category for f in result.failures]
+    assert FailureCategory.MAX_STEPS in categories
+
+
+def test_cost_budget_stops_the_loop():
+    result = _runtime(budget=Budget(max_cost_units=1.0)).run(INVOICE_TASK)
+    assert not result.success
+    categories = [f.category for f in result.failures]
+    assert FailureCategory.BUDGET_EXCEEDED in categories
+
+
+def test_wall_time_budget_stops_the_loop():
+    result = _runtime(budget=Budget(max_wall_time_s=1e-9)).run(INVOICE_TASK)
+    assert not result.success
+    assert result.steps_executed == 0
+    categories = [f.category for f in result.failures]
+    assert FailureCategory.BUDGET_EXCEEDED in categories
+
+
+class _StubbornPlanner:
+    """Always returns the same wrong plan, ignoring feedback."""
+
+    def plan(self, task, feedback):
+        return Plan(
+            steps=(
+                Step(
+                    id="convert",
+                    tool_name="convert_distance",
+                    arguments={"value": 42, "factor": 0.62},
+                    output_schema={"miles": "number"},
+                    is_final=True,
+                ),
+            ),
+            rationale="same plan every time",
+        )
+
+
+def test_no_progress_detection_stops_repeated_plan():
+    task = Task(
+        id="distance",
+        kind="distance_conversion",
+        description="Convert 42 kilometres to miles.",
+        inputs={"kilometres": 42},
+    )
+    result = _runtime(planner=_StubbornPlanner()).run(task)
+    assert not result.success
+    categories = [f.category for f in result.failures]
+    assert FailureCategory.NO_PROGRESS in categories
+    assert result.attempts == 2
+
+
+class _BrokenPlanner:
+    def plan(self, task, feedback):
+        return Plan(
+            steps=(
+                Step(
+                    id="nope",
+                    tool_name="does_not_exist",
+                    arguments={},
+                    is_final=True,
+                ),
+            )
+        )
+
+
+def test_unknown_tool_is_an_invalid_tool_call():
+    result = _runtime(planner=_BrokenPlanner()).run(INVOICE_TASK)
+    assert not result.success
+    categories = [f.category for f in result.failures]
+    assert FailureCategory.INVALID_TOOL_CALL in categories
