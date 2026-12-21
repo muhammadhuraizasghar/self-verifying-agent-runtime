@@ -1,0 +1,210 @@
+"""Tool registry and the built-in deterministic tools.
+
+Tools are plain callables that take a dict of arguments and return a dict.
+The registry validates that a tool exists and that required arguments are
+present before dispatch, which is what turns malformed plans into
+``invalid_tool_call`` failures instead of crashes.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Any, Callable, Mapping, Optional
+
+from .types import ToolCall, ToolResult
+
+ToolFn = Callable[[Mapping[str, Any]], Mapping[str, Any]]
+
+
+@dataclass(frozen=True)
+class Tool:
+    name: str
+    fn: ToolFn
+    description: str = ""
+    required_arguments: tuple[str, ...] = ()
+    cost_units: float = 1.0
+
+
+class ToolRegistry:
+    def __init__(self) -> None:
+        self._tools: dict[str, Tool] = {}
+
+    def register(self, tool: Tool) -> None:
+        if tool.name in self._tools:
+            raise ValueError(f"tool already registered: {tool.name}")
+        self._tools[tool.name] = tool
+
+    def get(self, name: str) -> Optional[Tool]:
+        return self._tools.get(name)
+
+    def names(self) -> list[str]:
+        return sorted(self._tools)
+
+    def call(self, call: ToolCall) -> ToolResult:
+        tool = self._tools.get(call.tool_name)
+        if tool is None:
+            return ToolResult(
+                step_id=call.step_id,
+                tool_name=call.tool_name,
+                success=False,
+                error=f"unknown tool: {call.tool_name}",
+                cost_units=0.0,
+            )
+        missing = [a for a in tool.required_arguments if a not in call.arguments]
+        if missing:
+            return ToolResult(
+                step_id=call.step_id,
+                tool_name=call.tool_name,
+                success=False,
+                error=f"missing required arguments: {', '.join(missing)}",
+                cost_units=0.0,
+            )
+        try:
+            output = tool.fn(call.arguments)
+        except Exception as exc:  # tool errors are data, not crashes
+            return ToolResult(
+                step_id=call.step_id,
+                tool_name=call.tool_name,
+                success=False,
+                error=f"{type(exc).__name__}: {exc}",
+                cost_units=tool.cost_units,
+            )
+        return ToolResult(
+            step_id=call.step_id,
+            tool_name=call.tool_name,
+            success=True,
+            output=dict(output),
+            cost_units=tool.cost_units,
+        )
+
+
+# ---------------------------------------------------------------------------
+# Built-in tools
+# ---------------------------------------------------------------------------
+
+
+def _arithmetic(args: Mapping[str, Any]) -> Mapping[str, Any]:
+    operation = args["operation"]
+    left = float(args["left"])
+    right = float(args["right"])
+    if operation == "add":
+        value = left + right
+    elif operation == "subtract":
+        value = left - right
+    elif operation == "multiply":
+        value = left * right
+    elif operation == "divide":
+        if right == 0:
+            raise ZeroDivisionError("division by zero")
+        value = left / right
+    else:
+        raise ValueError(f"unsupported operation: {operation}")
+    return {"value": round(value, 6)}
+
+
+def _invoice_subtotal(args: Mapping[str, Any]) -> Mapping[str, Any]:
+    items = args["items"]
+    subtotal = sum(float(i["price"]) * int(i["quantity"]) for i in items)
+    return {"subtotal": round(subtotal, 2), "item_count": len(items)}
+
+
+def _aggregate_records(args: Mapping[str, Any]) -> Mapping[str, Any]:
+    records = list(args["records"])
+    field_name = args["field"]
+    filter_field = args.get("filter_field")
+    filter_value = args.get("filter_value")
+    if filter_field is not None:
+        records = [r for r in records if r.get(filter_field) == filter_value]
+    values = [float(r[field_name]) for r in records]
+    total = round(sum(values), 6)
+    count = len(values)
+    mean = round(total / count, 6) if count else 0.0
+    return {"total": total, "count": count, "mean": mean}
+
+
+_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+_ISO_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_SLASH_DATE_RE = re.compile(r"\d{2}/\d{2}/\d{4}")
+
+
+def _extract_fields(args: Mapping[str, Any]) -> Mapping[str, Any]:
+    """Extract an email address and a date from free text.
+
+    ``mode="first_match"`` returns the first email-like and date-like strings
+    in the text. ``mode="labelled"`` only accepts values that follow an
+    explicit label (``Email:`` / ``Date:``), which is the correct behaviour
+    for documents that quote other people's details before the real ones.
+    """
+    text = str(args["text"])
+    mode = args.get("mode", "first_match")
+    if mode == "labelled":
+        email_match = re.search(r"Email:\s*(\S+)", text)
+        date_match = re.search(r"Date:\s*(\S+)", text)
+        email = email_match.group(1) if email_match else None
+        date = date_match.group(1) if date_match else None
+    else:
+        email_match = _EMAIL_RE.search(text)
+        date_match = _ISO_DATE_RE.search(text) or _SLASH_DATE_RE.search(text)
+        email = email_match.group(0) if email_match else None
+        date = date_match.group(0) if date_match else None
+    return {"email": email, "date": date}
+
+
+_KM_TO_MILES = 0.621371
+
+
+def _convert_distance(args: Mapping[str, Any]) -> Mapping[str, Any]:
+    value = float(args["value"])
+    factor = float(args.get("factor", _KM_TO_MILES))
+    return {"miles": round(value * factor, 6)}
+
+
+def default_registry() -> ToolRegistry:
+    registry = ToolRegistry()
+    registry.register(
+        Tool(
+            name="arithmetic",
+            fn=_arithmetic,
+            description="Binary arithmetic: add, subtract, multiply, divide.",
+            required_arguments=("operation", "left", "right"),
+            cost_units=1.0,
+        )
+    )
+    registry.register(
+        Tool(
+            name="invoice_subtotal",
+            fn=_invoice_subtotal,
+            description="Sum price * quantity over invoice line items.",
+            required_arguments=("items",),
+            cost_units=1.0,
+        )
+    )
+    registry.register(
+        Tool(
+            name="aggregate_records",
+            fn=_aggregate_records,
+            description="Total, count, and mean of a numeric field, optionally filtered.",
+            required_arguments=("records", "field"),
+            cost_units=2.0,
+        )
+    )
+    registry.register(
+        Tool(
+            name="extract_fields",
+            fn=_extract_fields,
+            description="Extract email and date fields from free text.",
+            required_arguments=("text",),
+            cost_units=1.0,
+        )
+    )
+    registry.register(
+        Tool(
+            name="convert_distance",
+            fn=_convert_distance,
+            description="Convert kilometres to miles.",
+            required_arguments=("value",),
+            cost_units=1.0,
+        )
+    )
+    return registry
