@@ -171,4 +171,6 @@ taxonomy, the budget model, and extension points.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+PolyForm Noncommercial License 1.0.0 — see [LICENSE](LICENSE).
+
+Free for local, personal, research, educational and other non-commercial use. Commercial use is not permitted without prior written permission from Muhammad Huraiz Asghar.
