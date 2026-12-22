@@ -3,6 +3,23 @@
 An agent runtime with a verifier step in the loop, budget-aware planning,
 and measured task-success evaluation.
 
+## Results at a glance
+
+Measured on the bundled deterministic suite of 10 tasks
+(`python -m self_verifying_agent_runtime eval`, re-run 2026-12-22):
+
+| Configuration | Task success | Mean attempts | Mean steps | Mean cost units |
+|---|---|---|---|---|
+| Verifier off (baseline) | 5/10 (50%) | 1.00 | 1.30 | 1.50 |
+| Verifier on | 10/10 (100%) | 1.50 | 2.20 | 2.50 |
+
+Sample output (`python -m self_verifying_agent_runtime run`): the first plan
+applies tax but skips the 15% discount, the predicate verifier rejects the
+total, and the repaired plan passes — `success=True output={'value': 336.6}
+attempts=2 steps=5 cost_units=5.0`. See [Evaluation](#evaluation) for how
+success is judged and what the numbers do and do not claim, and
+[CHANGELOG.md](CHANGELOG.md) for release history.
+
 Most agent loops accept whatever the planner produces as long as the tool
 calls succeed. That is how a skipped discount, an unfiltered aggregate, or
 an approximate constant becomes a confident, wrong answer. This runtime
