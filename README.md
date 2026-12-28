@@ -174,3 +174,14 @@ taxonomy, the budget model, and extension points.
 PolyForm Noncommercial License 1.0.0 — see [LICENSE](LICENSE).
 
 Free for local, personal, research, educational and other non-commercial use. Commercial use is not permitted without prior written permission from Muhammad Huraiz Asghar.
+
+
+## Reading a failed run
+
+When a run does not pass, start from the failure category in the trace rather than the final answer text:
+
+- `tool_error` and `invalid_tool_call` point at the tool interface: check the arguments the planner produced against the tool's declared schema before changing the plan logic.
+- `verification_failed` means the executed plan produced a result the independent predicate rejected; inspect the expected-versus-actual detail in the trace, since the repair attempt is driven by that feedback.
+- `budget_exhausted` and `no_progress` mean the loop stopped itself: steps and cost accumulate across repairs, and identical repeated answers are cut off early, so raise the budget only if the trace shows the repairs were converging.
+
+Because the reference components are deterministic, re-running the same task reproduces the same trace, which makes it possible to confirm a fix by diffing the failure category before and after the change.
