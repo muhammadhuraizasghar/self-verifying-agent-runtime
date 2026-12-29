@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Security policy covering supported versions, private reporting, and the
+  trust boundaries around registered tools, planners, budgets, and traces.
+- Runnable example of a custom tool and verifier with a repair attempt
+  (`examples/custom_tool_and_verifier.py`).
+
+### Fixed
+
+- `Budget` now rejects NaN and infinite cost or wall-time limits, which
+  previously passed validation and would never trip a budget check.
+
 - Results-at-a-glance benchmark summary near the top of the README, with the
   full evaluation table and interpretation kept in the Evaluation section.
 - Release notes draft for v0.1.0 under `docs/releases/v0.1.0.md`.
