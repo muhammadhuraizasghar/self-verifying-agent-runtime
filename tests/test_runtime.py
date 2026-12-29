@@ -1,4 +1,7 @@
 import json
+import math
+
+import pytest
 
 from self_verifying_agent_runtime.planner import ReferencePlanner
 from self_verifying_agent_runtime.runtime import AgentRuntime
@@ -133,3 +136,18 @@ def test_unknown_tool_is_an_invalid_tool_call():
     assert not result.success
     categories = [f.category for f in result.failures]
     assert FailureCategory.INVALID_TOOL_CALL in categories
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"max_cost_units": math.nan},
+        {"max_cost_units": math.inf},
+        {"max_wall_time_s": math.nan},
+        {"max_wall_time_s": math.inf},
+        {"max_steps": True},
+    ],
+)
+def test_budget_rejects_limits_that_would_never_trip(kwargs):
+    with pytest.raises(ValueError):
+        Budget(**kwargs)

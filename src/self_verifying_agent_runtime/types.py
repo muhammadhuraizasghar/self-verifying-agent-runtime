@@ -7,6 +7,7 @@ custom encoders.
 
 from __future__ import annotations
 
+import math
 import time
 from dataclasses import dataclass, field
 from enum import Enum
@@ -44,12 +45,15 @@ class Budget:
     max_wall_time_s: float = 60.0
 
     def __post_init__(self) -> None:
-        if self.max_steps <= 0:
+        # NaN compares false against every limit and infinity never trips
+        # one, so either value would silently disable a budget check in the
+        # runtime loop instead of failing at construction time.
+        if isinstance(self.max_steps, bool) or self.max_steps <= 0:
             raise ValueError("max_steps must be positive")
-        if self.max_cost_units <= 0:
-            raise ValueError("max_cost_units must be positive")
-        if self.max_wall_time_s <= 0:
-            raise ValueError("max_wall_time_s must be positive")
+        if not math.isfinite(self.max_cost_units) or self.max_cost_units <= 0:
+            raise ValueError("max_cost_units must be positive and finite")
+        if not math.isfinite(self.max_wall_time_s) or self.max_wall_time_s <= 0:
+            raise ValueError("max_wall_time_s must be positive and finite")
 
 
 @dataclass(frozen=True)
