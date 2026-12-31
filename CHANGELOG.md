@@ -13,16 +13,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   trust boundaries around registered tools, planners, budgets, and traces.
 - Runnable example of a custom tool and verifier with a repair attempt
   (`examples/custom_tool_and_verifier.py`).
+- Runnable example of cost-budget exhaustion and trace inspection
+  (`examples/budget_exhaustion_trace.py`).
+- Executor tests for `$ref` argument chaining in nested mappings and
+  lists, literal mappings that are not references, and unresolvable
+  references failing without dispatch or cost.
+- Results-at-a-glance benchmark summary near the top of the README, with the
+  full evaluation table and interpretation kept in the Evaluation section.
+- "Reading a failed run" guidance in the README, covering each failure
+  category and how to confirm a fix by diffing traces.
+- Release notes draft for v0.1.0 under `docs/releases/v0.1.0.md`.
+- This changelog.
 
 ### Fixed
 
 - `Budget` now rejects NaN and infinite cost or wall-time limits, which
   previously passed validation and would never trip a budget check.
-
-- Results-at-a-glance benchmark summary near the top of the README, with the
-  full evaluation table and interpretation kept in the Evaluation section.
-- Release notes draft for v0.1.0 under `docs/releases/v0.1.0.md`.
-- This changelog.
+- `SchemaVerifier` now fails verification when a step declares an unknown
+  output-schema type name, instead of silently skipping the type check.
+- The runtime now rejects empty plans and plans with duplicate step ids as
+  `planner_error` before executing any step, instead of reporting an empty
+  plan as success or letting duplicate ids overwrite `$ref` outputs.
+- README failure guidance named a non-existent `budget_exhausted` category;
+  it now uses the real `budget_exceeded` and `max_steps` categories.
 
 ## [0.1.0] - 2026-12-22
 
