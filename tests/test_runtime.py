@@ -151,3 +151,43 @@ def test_unknown_tool_is_an_invalid_tool_call():
 def test_budget_rejects_limits_that_would_never_trip(kwargs):
     with pytest.raises(ValueError):
         Budget(**kwargs)
+
+
+class _FixedPlanner:
+    def __init__(self, plan):
+        self._plan = plan
+
+    def plan(self, task, feedback):
+        return self._plan
+
+
+def test_empty_plan_is_a_planner_error_not_a_success():
+    result = _runtime(planner=_FixedPlanner(Plan(steps=[]))).run(INVOICE_TASK)
+    assert not result.success
+    assert result.steps_executed == 0
+    assert [f.category for f in result.failures] == [
+        FailureCategory.PLANNER_ERROR
+    ]
+
+
+def test_duplicate_step_ids_are_rejected_before_execution():
+    plan = Plan(
+        steps=[
+            Step(
+                id="calc",
+                tool_name="arithmetic",
+                arguments={"operation": "add", "left": 1, "right": 2},
+            ),
+            Step(
+                id="calc",
+                tool_name="arithmetic",
+                arguments={"operation": "add", "left": 3, "right": 4},
+                is_final=True,
+            ),
+        ]
+    )
+    result = _runtime(planner=_FixedPlanner(plan)).run(INVOICE_TASK)
+    assert not result.success
+    assert result.steps_executed == 0
+    assert result.failures[0].category is FailureCategory.PLANNER_ERROR
+    assert "duplicate step id" in result.failures[0].message

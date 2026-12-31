@@ -143,6 +143,22 @@ class AgentRuntime:
                 steps=[s.id for s in plan.steps],
             )
 
+            plan_error = self._validate_plan(plan)
+            if plan_error is not None:
+                # An empty plan would otherwise report success with no
+                # output, and duplicate step ids make $ref chaining
+                # ambiguous because later outputs overwrite earlier ones.
+                # Neither can be repaired by executing steps, and no steps
+                # run, so the step budget cannot stop a replan loop; the
+                # run ends here as a planner error.
+                result.failures.append(
+                    FailureRecord(
+                        FailureCategory.PLANNER_ERROR, None, plan_error, attempt
+                    )
+                )
+                trace("planner_error", None, plan_error)
+                break
+
             outputs: dict[str, Mapping[str, Any]] = {}
             attempt_failed = False
             final_output: Mapping[str, Any] = {}
@@ -260,6 +276,17 @@ class AgentRuntime:
 
         result.wall_time_s = clock.elapsed()
         return result
+
+    @staticmethod
+    def _validate_plan(plan) -> Optional[str]:
+        if not plan.steps:
+            return "planner returned an empty plan"
+        seen: set[str] = set()
+        for step in plan.steps:
+            if step.id in seen:
+                return f"planner returned duplicate step id: {step.id}"
+            seen.add(step.id)
+        return None
 
     def _check_budget(
         self, result: RunResult, clock: Clock
