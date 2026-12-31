@@ -242,11 +242,16 @@ class EvaluationReport:
 def _matches(output: Mapping[str, Any], expected: Mapping[str, Any]) -> bool:
     for key, expected_value in expected.items():
         actual = output.get(key)
-        if isinstance(expected_value, float) or isinstance(actual, float):
-            try:
-                if abs(float(actual) - float(expected_value)) > 0.005:
-                    return False
-            except (TypeError, ValueError):
+        # Same rule as the predicate verifier: booleans and numeric strings
+        # must not score as matching numbers through float() coercion.
+        if isinstance(actual, bool) != isinstance(expected_value, bool):
+            return False
+        if isinstance(expected_value, (int, float)) and not isinstance(
+            expected_value, bool
+        ):
+            if not isinstance(actual, (int, float)):
+                return False
+            if abs(float(actual) - float(expected_value)) > 0.005:
                 return False
         elif actual != expected_value:
             return False

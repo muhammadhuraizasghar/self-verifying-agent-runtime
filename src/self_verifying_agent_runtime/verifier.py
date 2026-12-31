@@ -148,11 +148,16 @@ class PredicateVerifier:
 
     @staticmethod
     def _matches(actual: Any, expected: Any) -> bool:
-        if isinstance(expected, float) or isinstance(actual, float):
-            try:
-                return abs(float(actual) - float(expected)) <= 0.005
-            except (TypeError, ValueError):
+        # A boolean is not the number 1/0 and a numeric string is not a
+        # number: float(True) and float("1.0") both convert cleanly, so
+        # without the type guard a wrong-typed final output verified as
+        # correct whenever its coerced value happened to match.
+        if isinstance(actual, bool) != isinstance(expected, bool):
+            return False
+        if isinstance(expected, (int, float)) and not isinstance(expected, bool):
+            if not isinstance(actual, (int, float)):
                 return False
+            return abs(float(actual) - float(expected)) <= 0.005
         return actual == expected
 
     def _expected(self, task: Task) -> Optional[Mapping[str, Any]]:

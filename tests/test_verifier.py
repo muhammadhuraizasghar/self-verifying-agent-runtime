@@ -125,3 +125,14 @@ def test_schema_verifier_rejects_unknown_type_name():
     assert not outcome.passed
     assert outcome.category is FailureCategory.VERIFICATION_FAILED
     assert outcome.details["declared_type"] == "numbre"
+
+
+
+def test_predicate_matching_rejects_booleans_and_numeric_strings():
+    matches = PredicateVerifier._matches
+    assert matches(1.0, 1.0)
+    assert matches(1, 1.0)
+    assert not matches(True, 1.0)
+    assert not matches(1.0, True)
+    assert not matches("1.0", 1.0)
+    assert matches(True, True)
