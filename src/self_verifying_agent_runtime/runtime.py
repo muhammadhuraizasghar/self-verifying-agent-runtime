@@ -286,6 +286,19 @@ class AgentRuntime:
             if step.id in seen:
                 return f"planner returned duplicate step id: {step.id}"
             seen.add(step.id)
+        final_steps = [step for step in plan.steps if step.is_final]
+        if not final_steps:
+            # Without a final step the run would report success with an
+            # empty output: no step's result is the answer, and predicate
+            # verification never runs on anything.
+            return "planner returned a plan with no final step"
+        if len(final_steps) > 1:
+            return "planner returned a plan with multiple final steps"
+        if not plan.steps[-1].is_final:
+            # Steps after the final step would execute after the answer was
+            # already verified, so their effects are neither checked nor
+            # part of the reported output.
+            return "planner returned a plan whose final step is not last"
         return None
 
     def _check_budget(

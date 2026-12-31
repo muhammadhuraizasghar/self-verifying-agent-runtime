@@ -191,3 +191,47 @@ def test_duplicate_step_ids_are_rejected_before_execution():
     assert result.steps_executed == 0
     assert result.failures[0].category is FailureCategory.PLANNER_ERROR
     assert "duplicate step id" in result.failures[0].message
+
+
+class _StepsPlanner:
+    def __init__(self, steps):
+        self._steps = steps
+
+    def plan(self, task, feedback):
+        return Plan(steps=self._steps)
+
+
+def _arithmetic_step(step_id, is_final=False):
+    return Step(
+        id=step_id,
+        tool_name="arithmetic",
+        arguments={"operation": "add", "left": 1, "right": 2},
+        is_final=is_final,
+    )
+
+
+@pytest.mark.parametrize(
+    "steps, message",
+    [
+        ([_arithmetic_step("only")], "no final step"),
+        (
+            [_arithmetic_step("a", True), _arithmetic_step("b", True)],
+            "multiple final steps",
+        ),
+        (
+            [_arithmetic_step("a", True), _arithmetic_step("b")],
+            "final step is not last",
+        ),
+    ],
+)
+def test_plan_without_single_trailing_final_step_is_a_planner_error(steps, message):
+    runtime = AgentRuntime(
+        planner=_StepsPlanner(steps),
+        registry=default_registry(),
+        verifier=default_verifier(),
+    )
+    result = runtime.run(INVOICE_TASK)
+    assert not result.success
+    assert result.steps_executed == 0
+    assert result.failures[0].category is FailureCategory.PLANNER_ERROR
+    assert message in result.failures[0].message
