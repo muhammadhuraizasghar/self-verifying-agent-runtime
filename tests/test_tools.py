@@ -1,3 +1,5 @@
+import math
+
 from self_verifying_agent_runtime.tools import default_registry
 from self_verifying_agent_runtime.types import ToolCall
 
@@ -63,3 +65,29 @@ def test_extract_fields_first_match_returns_earliest_date_in_text():
         "extract_fields", {"text": "met 01/02/2026, reviewed 2026-12-31"}
     )
     assert result.output["date"] == "01/02/2026"
+
+
+def test_arithmetic_rejects_boolean_and_non_finite_operands():
+    for args in (
+        {"operation": "add", "left": True, "right": 1},
+        {"operation": "add", "left": math.nan, "right": 1},
+        {"operation": "add", "left": 1, "right": math.inf},
+        {"operation": "multiply", "left": 1e308, "right": 10},
+    ):
+        result = _call("arithmetic", args)
+        assert not result.success, args
+
+
+def test_invoice_subtotal_rejects_fractional_or_negative_quantity():
+    for quantity in (2.9, -3, True):
+        result = _call(
+            "invoice_subtotal",
+            {"items": [{"price": 10, "quantity": quantity}]},
+        )
+        assert not result.success, quantity
+
+
+def test_convert_distance_rejects_non_positive_factor():
+    result = _call("convert_distance", {"value": 10, "factor": -1})
+    assert not result.success
+    assert "positive" in (result.error or "")

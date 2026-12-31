@@ -8,6 +8,7 @@ present before dispatch, which is what turns malformed plans into
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Optional
@@ -83,11 +84,25 @@ class ToolRegistry:
 # Built-in tools
 # ---------------------------------------------------------------------------
 
+def _finite_number(value: Any, name: str) -> float:
+    """Coerce a tool argument to a finite float, rejecting booleans.
+
+    ``float(True)`` is 1.0 and NaN/infinity pass straight through float(),
+    so without this guard a malformed plan could produce a NaN result that
+    still satisfies a "number" output schema.
+    """
+    if isinstance(value, bool):
+        raise ValueError(f"{name} must be a number, not a boolean")
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError(f"{name} must be finite")
+    return number
+
 
 def _arithmetic(args: Mapping[str, Any]) -> Mapping[str, Any]:
     operation = args["operation"]
-    left = float(args["left"])
-    right = float(args["right"])
+    left = _finite_number(args["left"], "left")
+    right = _finite_number(args["right"], "right")
     if operation == "add":
         value = left + right
     elif operation == "subtract":
@@ -100,12 +115,23 @@ def _arithmetic(args: Mapping[str, Any]) -> Mapping[str, Any]:
         value = left / right
     else:
         raise ValueError(f"unsupported operation: {operation}")
+    if not math.isfinite(value):
+        raise ValueError("arithmetic result is not finite")
     return {"value": round(value, 6)}
 
 
 def _invoice_subtotal(args: Mapping[str, Any]) -> Mapping[str, Any]:
     items = args["items"]
-    subtotal = sum(float(i["price"]) * int(i["quantity"]) for i in items)
+    subtotal = 0.0
+    for item in items:
+        price = _finite_number(item["price"], "price")
+        quantity = item["quantity"]
+        # int(2.9) silently truncated a fractional quantity to 2, and a
+        # negative quantity produced a negative subtotal; both are plan
+        # errors, not invoice lines.
+        if isinstance(quantity, bool) or int(quantity) != quantity or quantity < 0:
+            raise ValueError("quantity must be a non-negative integer")
+        subtotal += price * int(quantity)
     return {"subtotal": round(subtotal, 2), "item_count": len(items)}
 
 
@@ -116,7 +142,7 @@ def _aggregate_records(args: Mapping[str, Any]) -> Mapping[str, Any]:
     filter_value = args.get("filter_value")
     if filter_field is not None:
         records = [r for r in records if r.get(filter_field) == filter_value]
-    values = [float(r[field_name]) for r in records]
+    values = [_finite_number(r[field_name], field_name) for r in records]
     total = round(sum(values), 6)
     count = len(values)
     mean = round(total / count, 6) if count else 0.0
@@ -170,8 +196,10 @@ _KM_TO_MILES = 0.621371
 
 
 def _convert_distance(args: Mapping[str, Any]) -> Mapping[str, Any]:
-    value = float(args["value"])
-    factor = float(args.get("factor", _KM_TO_MILES))
+    value = _finite_number(args["value"], "value")
+    factor = _finite_number(args.get("factor", _KM_TO_MILES), "factor")
+    if factor <= 0:
+        raise ValueError("conversion factor must be positive")
     return {"miles": round(value * factor, 6)}
 
 
