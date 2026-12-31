@@ -24,9 +24,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   category and how to confirm a fix by diffing traces.
 - Release notes draft for v0.1.0 under `docs/releases/v0.1.0.md`.
 - This changelog.
+- Failure-category diagnosis example
+  (`examples/failure_category_diagnosis.py`) covering `planner_error`,
+  `tool_error`, and `budget_exceeded` runs.
 
 ### Fixed
 
+- Plans without exactly one final step in last position are now rejected as
+  `planner_error` before execution, instead of reporting success with an
+  empty, unverified output.
+- Labelled field extraction no longer absorbs trailing punctuation into the
+  email or date, labels are case-insensitive, and first-match mode returns
+  the earliest date in the text across both supported formats.
+- Built-in tools reject boolean, NaN, and infinite numeric arguments,
+  fractional or negative invoice quantities, and non-positive distance
+  conversion factors.
+- Predicate verification and benchmark scoring no longer treat booleans or
+  numeric strings as matching numbers through float coercion.
 - `Budget` now rejects NaN and infinite cost or wall-time limits, which
   previously passed validation and would never trip a budget check.
 - `SchemaVerifier` now fails verification when a step declares an unknown
