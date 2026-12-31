@@ -36,3 +36,30 @@ def test_aggregate_records_with_filter():
     )
     assert result.success
     assert result.output == {"total": 10.0, "count": 1, "mean": 10.0}
+
+
+
+def test_extract_fields_labelled_ignores_trailing_punctuation():
+    result = _call(
+        "extract_fields",
+        {
+            "text": "Reach me. Email: a@example.com, Date: 2026-12-31.",
+            "mode": "labelled",
+        },
+    )
+    assert result.output == {"email": "a@example.com", "date": "2026-12-31"}
+
+
+def test_extract_fields_labelled_labels_are_case_insensitive():
+    result = _call(
+        "extract_fields",
+        {"text": "email: a@example.com date: 31/12/2026", "mode": "labelled"},
+    )
+    assert result.output == {"email": "a@example.com", "date": "31/12/2026"}
+
+
+def test_extract_fields_first_match_returns_earliest_date_in_text():
+    result = _call(
+        "extract_fields", {"text": "met 01/02/2026, reviewed 2026-12-31"}
+    )
+    assert result.output["date"] == "01/02/2026"

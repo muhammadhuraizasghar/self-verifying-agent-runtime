@@ -139,13 +139,28 @@ def _extract_fields(args: Mapping[str, Any]) -> Mapping[str, Any]:
     text = str(args["text"])
     mode = args.get("mode", "first_match")
     if mode == "labelled":
-        email_match = re.search(r"Email:\s*(\S+)", text)
-        date_match = re.search(r"Date:\s*(\S+)", text)
+        # Labels are matched case-insensitively, and the value must have the
+        # shape of an email/date rather than "the next run of non-space
+        # characters", which swallowed trailing punctuation such as the
+        # comma in "Email: a@example.com, Date: ..." and the full stop
+        # ending a sentence after the date.
+        email_match = re.search(r"Email:\s*(" + _EMAIL_RE.pattern + r")", text, re.I)
+        date_match = re.search(
+            r"Date:\s*(" + _ISO_DATE_RE.pattern + r"|" + _SLASH_DATE_RE.pattern + r")",
+            text,
+            re.I,
+        )
         email = email_match.group(1) if email_match else None
         date = date_match.group(1) if date_match else None
     else:
         email_match = _EMAIL_RE.search(text)
-        date_match = _ISO_DATE_RE.search(text) or _SLASH_DATE_RE.search(text)
+        # "First match" means first in the text, whichever date format it
+        # uses; searching ISO dates globally first returned a later ISO
+        # date ahead of an earlier slash date.
+        date_candidates = [
+            m for m in (_ISO_DATE_RE.search(text), _SLASH_DATE_RE.search(text)) if m
+        ]
+        date_match = min(date_candidates, key=lambda m: m.start(), default=None)
         email = email_match.group(0) if email_match else None
         date = date_match.group(0) if date_match else None
     return {"email": email, "date": date}

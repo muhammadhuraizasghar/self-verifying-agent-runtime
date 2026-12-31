@@ -174,8 +174,17 @@ class PredicateVerifier:
             return {"total": total, "count": len(records)}
         if task.kind == "field_extraction":
             text = str(inputs["text"])
-            email = re.search(r"Email:\s*(\S+)", text)
-            date = re.search(r"Date:\s*(\S+)", text)
+            # Same labelled-value shapes the extract_fields tool accepts:
+            # case-insensitive labels, and no trailing punctuation absorbed
+            # into the expected value.
+            email = re.search(
+                r"Email:\s*([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})",
+                text,
+                re.I,
+            )
+            date = re.search(
+                r"Date:\s*(\d{4}-\d{2}-\d{2}|\d{2}/\d{2}/\d{4})", text, re.I
+            )
             if email is None or date is None:
                 return None
             return {"email": email.group(1), "date": date.group(1)}
