@@ -113,3 +113,15 @@ def test_predicate_verifier_passes_correct_total():
     correct = ToolResult(step_id="total", tool_name="arithmetic", success=True,
                          output={"value": 88.0})
     assert PredicateVerifier().verify(task, step, _call(), correct, []).passed
+
+
+def test_schema_verifier_rejects_unknown_type_name():
+    # A typo such as "numbre" used to skip the type check entirely, so any
+    # value passed. Unknown declared types now fail verification.
+    step = Step(id="s", tool_name="arithmetic", output_schema={"value": "numbre"})
+    result = ToolResult(step_id="s", tool_name="arithmetic", success=True,
+                        output={"value": "not a number"})
+    outcome = SchemaVerifier().verify(TASK, step, _call(), result, [])
+    assert not outcome.passed
+    assert outcome.category is FailureCategory.VERIFICATION_FAILED
+    assert outcome.details["declared_type"] == "numbre"

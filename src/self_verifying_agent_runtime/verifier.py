@@ -63,7 +63,17 @@ class SchemaVerifier:
                     {"key": key},
                 )
             check = _TYPE_CHECKS.get(type_name)
-            if check is not None and not check(result.output[key]):
+            if check is None:
+                # A misspelled type name must not silently disable the
+                # check: the step declared a contract the verifier cannot
+                # evaluate, so the output is not verified.
+                return VerificationResult.fail(
+                    FailureCategory.VERIFICATION_FAILED,
+                    f"output key '{key}' declares unknown schema type "
+                    f"'{type_name}'",
+                    {"key": key, "declared_type": type_name},
+                )
+            if not check(result.output[key]):
                 return VerificationResult.fail(
                     FailureCategory.VERIFICATION_FAILED,
                     f"output key '{key}' is not of type {type_name}",
