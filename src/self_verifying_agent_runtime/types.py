@@ -48,12 +48,23 @@ class Budget:
         # NaN compares false against every limit and infinity never trips
         # one, so either value would silently disable a budget check in the
         # runtime loop instead of failing at construction time.
-        if isinstance(self.max_steps, bool) or self.max_steps <= 0:
-            raise ValueError("max_steps must be positive")
-        if not math.isfinite(self.max_cost_units) or self.max_cost_units <= 0:
-            raise ValueError("max_cost_units must be positive and finite")
-        if not math.isfinite(self.max_wall_time_s) or self.max_wall_time_s <= 0:
-            raise ValueError("max_wall_time_s must be positive and finite")
+        # A fractional step limit (2.5) or a boolean cost (True == 1.0)
+        # would pass the comparisons below while meaning something other
+        # than what the caller wrote, and a string raised TypeError from
+        # the comparison instead of a clear validation error.
+        if isinstance(self.max_steps, bool) or not isinstance(self.max_steps, int) or self.max_steps <= 0:
+            raise ValueError("max_steps must be a positive integer")
+        for name, value in (
+            ("max_cost_units", self.max_cost_units),
+            ("max_wall_time_s", self.max_wall_time_s),
+        ):
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+                or value <= 0
+            ):
+                raise ValueError(f"{name} must be positive and finite")
 
 
 @dataclass(frozen=True)

@@ -235,3 +235,14 @@ def test_plan_without_single_trailing_final_step_is_a_planner_error(steps, messa
     assert result.steps_executed == 0
     assert result.failures[0].category is FailureCategory.PLANNER_ERROR
     assert message in result.failures[0].message
+
+
+def test_budget_rejects_fractional_steps_and_boolean_limits():
+    with pytest.raises(ValueError):
+        Budget(max_steps=2.5)
+    with pytest.raises(ValueError):
+        Budget(max_steps="5")
+    with pytest.raises(ValueError):
+        Budget(max_cost_units=True)
+    with pytest.raises(ValueError):
+        Budget(max_wall_time_s=False)
