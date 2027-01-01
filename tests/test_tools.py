@@ -1,6 +1,8 @@
 import math
 
-from self_verifying_agent_runtime.tools import default_registry
+import pytest
+
+from self_verifying_agent_runtime.tools import Tool, ToolRegistry, default_registry
 from self_verifying_agent_runtime.types import ToolCall
 
 
@@ -91,3 +93,20 @@ def test_convert_distance_rejects_non_positive_factor():
     result = _call("convert_distance", {"value": 10, "factor": -1})
     assert not result.success
     assert "positive" in (result.error or "")
+
+
+def test_tool_rejects_negative_or_nonfinite_cost():
+    # A negative cost would refund budget on every call.
+    for bad_cost in (-1.0, math.inf, math.nan, True):
+        with pytest.raises(ValueError):
+            Tool(name="x", fn=lambda args: {}, cost_units=bad_cost)
+
+
+def test_tool_rejects_empty_name_and_duplicate_required_arguments():
+    with pytest.raises(ValueError):
+        Tool(name="  ", fn=lambda args: {})
+    with pytest.raises(ValueError):
+        Tool(name="x", fn=lambda args: {}, required_arguments=("a", "a"))
+    registry = ToolRegistry()
+    registry.register(Tool(name="free", fn=lambda args: {"ok": True}, cost_units=0.0))
+    assert registry.names() == ["free"]

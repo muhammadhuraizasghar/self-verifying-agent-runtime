@@ -26,6 +26,22 @@ class Tool:
     required_arguments: tuple[str, ...] = ()
     cost_units: float = 1.0
 
+    def __post_init__(self) -> None:
+        # A negative or non-finite cost would move the run's accumulated
+        # cost backwards (or to NaN), so the cost budget in the runtime
+        # loop could never trip no matter how many calls were made.
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise ValueError("tool name must be a non-empty string")
+        if (
+            isinstance(self.cost_units, bool)
+            or not isinstance(self.cost_units, (int, float))
+            or not math.isfinite(self.cost_units)
+            or self.cost_units < 0
+        ):
+            raise ValueError("cost_units must be non-negative and finite")
+        if len(set(self.required_arguments)) != len(self.required_arguments):
+            raise ValueError("required_arguments must not contain duplicates")
+
 
 class ToolRegistry:
     def __init__(self) -> None:
