@@ -180,7 +180,7 @@ When a run does not pass, start from the failure category in the trace rather th
   chaining keys outputs by step id, and a plan with no final step would
   otherwise report success with an empty answer that no predicate ever
   checked.
-- `verification_failed` means the executed plan produced a result the independent predicate rejected; inspect the expected-versus-actual detail in the trace, since the repair attempt is driven by that feedback.
+- `verification_failed` means the executed plan produced a result the independent predicate rejected; inspect the expected-versus-actual detail in the trace, since the repair attempt is driven by that feedback. The same category is recorded, with the exception named in the message, when a verifier itself raises instead of returning a result, so a broken predicate shows up in the trace rather than crashing the run.
 - `budget_exceeded`, `max_steps`, and `no_progress` mean the loop stopped itself: steps and cost accumulate across repairs, and identical repeated answers are cut off early, so raise the budget only if the trace shows the repairs were converging.
 
 Because the reference components are deterministic, re-running the same task reproduces the same trace, which makes it possible to confirm a fix by diffing the failure category before and after the change.

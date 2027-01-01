@@ -50,6 +50,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   plan as success or letting duplicate ids overwrite `$ref` outputs.
 - README failure guidance named a non-existent `budget_exhausted` category;
   it now uses the real `budget_exceeded` and `max_steps` categories.
+- `Budget` now rejects fractional or non-integer step limits and boolean
+  cost or wall-time limits, which previously passed validation while
+  meaning something other than what the caller wrote.
+- Tool registration now rejects empty names, duplicate required arguments,
+  and negative or non-finite costs; a negative cost would have refunded
+  budget on every call so the cost limit could never trip.
+- `extract_fields` now rejects an unknown mode instead of silently falling
+  back to first-match extraction, which returned the quoted-contact values
+  labelled mode exists to avoid.
+- A verifier that raises now fails the attempt as `verification_failed`
+  with the exception recorded, instead of crashing the run and losing the
+  trace accumulated so far.
 
 ## [0.1.0] - 2026-12-22
 
