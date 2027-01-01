@@ -246,3 +246,28 @@ def test_budget_rejects_fractional_steps_and_boolean_limits():
         Budget(max_cost_units=True)
     with pytest.raises(ValueError):
         Budget(max_wall_time_s=False)
+
+
+def test_verifier_exception_fails_attempt_instead_of_crashing_run():
+    class ExplodingVerifier:
+        def verify(self, task, step, call, result, history):
+            raise RuntimeError("predicate blew up")
+
+    runtime = AgentRuntime(
+        planner=ReferencePlanner(),
+        registry=default_registry(),
+        verifier=ExplodingVerifier(),
+        budget=Budget(max_steps=3),
+    )
+    task = Task(
+        id="arith",
+        kind="arithmetic",
+        description="Add.",
+        inputs={"operation": "add", "left": 1, "right": 2},
+    )
+    result = runtime.run(task)
+    assert not result.success
+    assert result.failures
+    assert result.failures[0].category is FailureCategory.VERIFICATION_FAILED
+    assert "verifier raised RuntimeError" in result.failures[0].message
+    assert result.trace  # trace survives for diagnosis

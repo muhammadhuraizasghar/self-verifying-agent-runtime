@@ -27,6 +27,7 @@ from .types import (
     ToolCall,
     ToolResult,
     TraceEvent,
+    VerificationResult,
 )
 from .verifier import Verifier
 
@@ -189,9 +190,21 @@ class AgentRuntime:
                 )
 
                 if self._verifier is not None:
-                    outcome = self._verifier.verify(
-                        task, step, call, tool_result, history
-                    )
+                    try:
+                        outcome = self._verifier.verify(
+                            task, step, call, tool_result, history
+                        )
+                    except Exception as exc:
+                        # A verifier that raises (for example a predicate
+                        # recomputation over malformed task inputs) must
+                        # fail the attempt with a recorded category, like
+                        # a planner error, not crash the whole run and
+                        # lose the trace accumulated so far.
+                        outcome = VerificationResult.fail(
+                            FailureCategory.VERIFICATION_FAILED,
+                            f"verifier raised {type(exc).__name__}: {exc}",
+                            {"tool": step.tool_name},
+                        )
                     history.append((call, tool_result))
                     if not outcome.passed:
                         category = outcome.category or FailureCategory.VERIFICATION_FAILED
