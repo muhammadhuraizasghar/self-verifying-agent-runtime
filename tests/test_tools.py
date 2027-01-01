@@ -110,3 +110,12 @@ def test_tool_rejects_empty_name_and_duplicate_required_arguments():
     registry = ToolRegistry()
     registry.register(Tool(name="free", fn=lambda args: {"ok": True}, cost_units=0.0))
     assert registry.names() == ["free"]
+
+
+def test_extract_fields_rejects_unknown_mode():
+    result = _call(
+        "extract_fields",
+        {"text": "Email: a@example.com Date: 2026-01-01", "mode": "labelld"},
+    )
+    assert not result.success
+    assert "unsupported extract_fields mode" in (result.error or "")

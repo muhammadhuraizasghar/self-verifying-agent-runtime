@@ -180,6 +180,11 @@ def _extract_fields(args: Mapping[str, Any]) -> Mapping[str, Any]:
     """
     text = str(args["text"])
     mode = args.get("mode", "first_match")
+    if mode not in ("first_match", "labelled"):
+        # A misspelled mode ("labelld") silently fell through to
+        # first-match extraction, returning exactly the quoted-contact
+        # values labelled mode exists to avoid.
+        raise ValueError(f"unsupported extract_fields mode: {mode!r}")
     if mode == "labelled":
         # Labels are matched case-insensitively, and the value must have the
         # shape of an email/date rather than "the next run of non-space
