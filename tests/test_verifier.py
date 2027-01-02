@@ -1,3 +1,5 @@
+import math
+
 from self_verifying_agent_runtime.types import (
     FailureCategory,
     Step,
@@ -136,3 +138,15 @@ def test_predicate_matching_rejects_booleans_and_numeric_strings():
     assert not matches(1.0, True)
     assert not matches("1.0", 1.0)
     assert matches(True, True)
+
+
+def test_schema_verifier_rejects_non_finite_numbers():
+    # NaN/inf are floats, so an isinstance-only "number" check verified
+    # them; a NaN final answer must fail verification, not pass it.
+    step = Step(id="s", tool_name="arithmetic", output_schema={"value": "number"})
+    for bad in (math.nan, math.inf, -math.inf):
+        result = ToolResult(step_id="s", tool_name="arithmetic", success=True,
+                            output={"value": bad})
+        outcome = SchemaVerifier().verify(TASK, step, _call(), result, [])
+        assert not outcome.passed
+        assert outcome.category is FailureCategory.VERIFICATION_FAILED

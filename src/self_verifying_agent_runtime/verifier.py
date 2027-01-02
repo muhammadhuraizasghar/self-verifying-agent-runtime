@@ -10,6 +10,7 @@ detection, then task-level predicate checks on the final step.
 from __future__ import annotations
 
 import json
+import math
 import re
 from typing import Any, Mapping, Optional, Protocol, Sequence, runtime_checkable
 
@@ -32,7 +33,13 @@ class Verifier(Protocol):
 
 
 _TYPE_CHECKS = {
-    "number": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
+    # NaN and infinity are floats, but neither is a usable number: a
+    # NaN final answer satisfies no predicate and poisons every later
+    # comparison, so the schema check must reject non-finite values
+    # instead of verifying them as numbers.
+    "number": lambda v: (
+        isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+    ),
     "string": lambda v: isinstance(v, str),
     "boolean": lambda v: isinstance(v, bool),
     "object": lambda v: isinstance(v, Mapping),
