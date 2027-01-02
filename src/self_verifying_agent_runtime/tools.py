@@ -79,6 +79,15 @@ class ToolRegistry:
             )
         try:
             output = tool.fn(call.arguments)
+            if not isinstance(output, Mapping):
+                # A tool returning a bare string/list broke the output
+                # contract; dict(output) below raised outside this try
+                # and crashed the run, losing the trace. Report it as
+                # the tool error it is, at the declared cost.
+                raise TypeError(
+                    f"tool returned {type(output).__name__}, expected a mapping"
+                )
+            output = dict(output)
         except Exception as exc:  # tool errors are data, not crashes
             return ToolResult(
                 step_id=call.step_id,
@@ -91,7 +100,7 @@ class ToolRegistry:
             step_id=call.step_id,
             tool_name=call.tool_name,
             success=True,
-            output=dict(output),
+            output=output,
             cost_units=tool.cost_units,
         )
 

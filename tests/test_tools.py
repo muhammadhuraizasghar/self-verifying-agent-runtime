@@ -119,3 +119,18 @@ def test_extract_fields_rejects_unknown_mode():
     )
     assert not result.success
     assert "unsupported extract_fields mode" in (result.error or "")
+
+
+def test_tool_returning_non_mapping_is_a_tool_error_not_a_crash():
+    # dict("oops") raised outside the registry's try block, crashing
+    # the whole run; a contract-breaking tool is a tool_error result.
+    registry = ToolRegistry()
+    registry.register(Tool(name="bad", fn=lambda args: "oops", cost_units=2.0))
+    registry.register(Tool(name="bad_list", fn=lambda args: [("value", 1)]))
+    for name in ("bad", "bad_list"):
+        result = registry.call(ToolCall(step_id="s", tool_name=name, arguments={}))
+        assert not result.success
+        assert "expected a mapping" in (result.error or "")
+    assert registry.call(
+        ToolCall(step_id="s", tool_name="bad", arguments={})
+    ).cost_units == 2.0
